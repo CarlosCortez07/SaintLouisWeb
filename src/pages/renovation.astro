@@ -650,7 +650,7 @@ import Footer from "../components/Footer.astro";
         <div class="don-inline">
           <span class="don-inline-item"><small>IBAN:</small><span class="don-iban">ES98 0049 6791 7629 1601 6891</span></span>
           <span class="don-inline-item"><small>BIC:</small><span>BSCHESMM</span></span>
-          <span class="don-inline-item"><small>Bénéficiaire:</small><span>Paroisse Saint Louis des Francais</span></span>
+          <span class="don-inline-item"><small>Bénéficiaire:</small><span>PAROISSE DE SAINT LOUIS DES FRANCAISES DE MADRID</span></span>
         </div>
         <a href="https://docs.google.com/forms/d/e/1FAIpQLSdVujyiI70lY-bDW0_hKLD2l8YpIVcXMQSoYviziw1Zm3FL5w/viewform" target="_blank" rel="noopener noreferrer" class="activite-link">Demander un reçu fiscal →</a>
       </div>
@@ -1320,7 +1320,7 @@ import Footer from "../components/Footer.astro";
         <div class="don-inline">
           <span class="don-inline-item"><small>IBAN:</small><span class="don-iban">ES98 0049 6791 7629 1601 6891</span></span>
           <span class="don-inline-item"><small>BIC:</small><span>BSCHESMM</span></span>
-          <span class="don-inline-item"><small>Beneficiario:</small><span>Paroisse Saint Louis des Francais</span></span>
+          <span class="don-inline-item"><small>Beneficiario:</small><span>PAROISSE DE SAINT LOUIS DES FRANCAISES DE MADRID</span></span>
         </div>
         <a href="https://docs.google.com/forms/d/e/1FAIpQLSdVujyiI70lY-bDW0_hKLD2l8YpIVcXMQSoYviziw1Zm3FL5w/viewform" target="_blank" rel="noopener noreferrer" class="activite-link">Solicitar recibo fiscal →</a>
       </div>
@@ -1520,6 +1520,15 @@ import Footer from "../components/Footer.astro";
       donateFloat.classList.toggle('visible', window.scrollY > 300);
     });
   }
+
+  // Enlace directo a la versión española: ?lang=es o ancla #es-...
+  document.addEventListener('DOMContentLoaded', () => {
+    const p = new URLSearchParams(location.search);
+    if (p.get('lang') === 'es' || location.hash.startsWith('#es')) {
+      setLang('es');
+      if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+    }
+  });
 
   // Share modal
 document.addEventListener('DOMContentLoaded', function() {
