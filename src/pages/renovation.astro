@@ -1579,8 +1579,14 @@ async function loadDonations() {
     const text = await res.text();
     const rows = text.trim().split('\n').slice(1).map(r => r.split(','));
 
-const dons = rows.filter(r => !r[3] || !r[3].trim().toLowerCase().includes('activit'));
-const activites = rows.filter(r => r[3] && r[3].trim().toLowerCase().includes('activit'));
+const tipoDe = r => (r[3] || '').trim().toLowerCase();
+const esActivite = r => tipoDe(r).includes('activit');
+const esSouscription = r => /susc|souscr/.test(tipoDe(r));
+const esPromesse = r => tipoDe(r).includes('promes');
+const dons = rows.filter(r => !esActivite(r) && !esSouscription(r) && !esPromesse(r));
+const activites = rows.filter(esActivite);
+const souscriptions = rows.filter(esSouscription);
+const promesses = rows.filter(esPromesse);
 
   const labels = [], cumuls = [];
 let lastCumulEur = 0, lastCumulNum = 0, lastDonMoyen = 0;
@@ -1609,7 +1615,13 @@ dons.forEach(row => {
     });
     const moyenneActivites = numActivites > 0 ? totalActivites / numActivites : 0;
 
-    const totalGeneral = lastCumulEur + totalActivites;
+    // Suscripciones: importes realmente cobrados, suman al total. Las promesas NO suman.
+    let totalSouscriptions = 0;
+    souscriptions.forEach(row => {
+      totalSouscriptions += parseFloat(row[2]?.replace(/[^0-9.]/g, '')) || 0;
+    });
+
+    const totalGeneral = lastCumulEur + totalActivites + totalSouscriptions;
     const pct = Math.min((totalGeneral / OBJETIVO) * 100, 100).toFixed(1);
     const fmt = n => n.toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) + ' €';
 
@@ -1649,7 +1661,10 @@ dons.forEach(row => {
         .map(r => r[0].trim().replace(/"/g,''));
       const fechasAct = activites.map(r => r[0].trim().replace(/"/g,''));
 
-      const todasFechas = [...fechasDon, ...fechasAct].sort((a, b) => {
+      const fechasSus = souscriptions.map(r => r[0].trim().replace(/"/g,''));
+      const fechasPro = promesses.map(r => r[0].trim().replace(/"/g,''));
+
+      const todasFechas = [...fechasDon, ...fechasAct, ...fechasSus, ...fechasPro].sort((a, b) => {
         const [da, ma, ya] = a.split('/').map(Number);
         const [db, mb, yb] = b.split('/').map(Number);
         return new Date(ya, ma-1, da) - new Date(yb, mb-1, db);
@@ -1677,16 +1692,36 @@ dons.forEach(row => {
         actPorFecha[fecha] = (actPorFecha[fecha] || 0) + importe;
       });
 
-      // Construir las dos curvas acumuladas a lo largo del eje común
+      // Acumulado de suscripciones y de promesas por fecha
+      const susPorFecha = {};
+      souscriptions.forEach(row => {
+        const fecha = row[0].trim().replace(/"/g,'');
+        const importe = parseFloat(row[2]?.replace(/[^0-9.]/g, '')) || 0;
+        susPorFecha[fecha] = (susPorFecha[fecha] || 0) + importe;
+      });
+      const proPorFecha = {};
+      promesses.forEach(row => {
+        const fecha = row[0].trim().replace(/"/g,'');
+        const importe = parseFloat(row[2]?.replace(/[^0-9.]/g, '')) || 0;
+        proPorFecha[fecha] = (proPorFecha[fecha] || 0) + importe;
+      });
+
+      // Construir las curvas acumuladas a lo largo del eje común
       const cumulDon = [];
       const cumulAct = [];
-      let aDon = 0, aAct = 0;
-      let huboDon = false, huboAct = false;
+      const cumulSus = [];
+      const cumulPro = [];
+      let aDon = 0, aAct = 0, aSus = 0, aPro = 0;
+      let huboDon = false, huboAct = false, huboSus = false, huboPro = false;
       uniqueFechas.forEach(f => {
         if (donPorFecha[f] !== undefined) { aDon += donPorFecha[f]; huboDon = true; }
         if (actPorFecha[f] !== undefined) { aAct += actPorFecha[f]; huboAct = true; }
+        if (susPorFecha[f] !== undefined) { aSus += susPorFecha[f]; huboSus = true; }
+        if (proPorFecha[f] !== undefined) { aPro += proPorFecha[f]; huboPro = true; }
         cumulDon.push(huboDon ? aDon : undefined);
         cumulAct.push(huboAct ? aAct : undefined);
+        cumulSus.push(huboSus ? aSus : undefined);
+        cumulPro.push(huboPro ? aPro : undefined);
       });
 
       const totalLabels = uniqueFechas.length;
@@ -1710,6 +1745,26 @@ dons.forEach(row => {
               data: cumulAct,
               borderColor: '#2e7d32',
               backgroundColor: 'rgba(46,125,50,0.1)',
+              tension: 0.3,
+              fill: false,
+              pointRadius: 3,
+              spanGaps: true,
+            },
+            {
+              label: 'Cumul souscriptions €',
+              data: cumulSus,
+              borderColor: '#1565c0',
+              backgroundColor: 'rgba(21,101,192,0.1)',
+              tension: 0.3,
+              fill: false,
+              pointRadius: 3,
+              spanGaps: true,
+            },
+            {
+              label: 'Promesses (cumul) €',
+              data: cumulPro,
+              borderColor: '#6a1b9a',
+              borderDash: [3, 3],
               tension: 0.3,
               fill: false,
               pointRadius: 3,
@@ -1744,7 +1799,9 @@ dons.forEach(row => {
       const chartConfigES = { ...chartConfig, data: JSON.parse(JSON.stringify(chartConfig.data)) };
       chartConfigES.data.datasets[0].label = 'Acumulado donativos €';
       chartConfigES.data.datasets[1].label = 'Acumulado actividades €';
-      chartConfigES.data.datasets[2].label = 'Objetivo 500 000 €';
+      chartConfigES.data.datasets[2].label = 'Acumulado suscripciones €';
+      chartConfigES.data.datasets[3].label = 'Promesas (acumulado) €';
+      chartConfigES.data.datasets[4].label = 'Objetivo 500 000 €';
       new Chart(document.getElementById('donationsChartES'), chartConfigES);
     }
 
